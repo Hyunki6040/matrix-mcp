@@ -14,6 +14,8 @@ from urllib.parse import urlsplit
 import typer
 
 if TYPE_CHECKING:
+    from fastmcp import FastMCP
+
     from matrix_mcp.config import MatrixMCPConfig
     from matrix_mcp.e2ee import E2EEStatus
     from matrix_mcp.http_headers import HTTPHeaderConfig
@@ -47,27 +49,36 @@ def serve(
         "--static-client",
         help="Pre-registered public OAuth client as CLIENT_ID=CALLBACK_URI; repeat as needed",
     ),
-    config: Path | None = typer.Option(None, "--config", help="Config file to read (stdio only)"),
+    config: Path | None = typer.Option(
+        None, "--config", help="Config file to read (stdio or --bearer-token-env)"
+    ),
+    bearer_token_env: str | None = typer.Option(
+        None,
+        "--bearer-token-env",
+        help=(
+            "With --transport http: serve this machine's stdio credentials to a single user "
+            "who sends the bearer token read from this environment variable"
+        ),
+    ),
 ) -> None:
     """Run stdio, or opt into authenticated HTTP using explicit hosted settings."""
     if transport == "stdio":
-        from matrix_mcp.config import MatrixMCPConfig
-        from matrix_mcp.matrix_client import MatrixAPIClient
-        from matrix_mcp.mcp_server import create_mcp_server
+        if bearer_token_env is not None:
+            msg = "--bearer-token-env requires --transport http"
+            raise typer.BadParameter(msg, param_hint="--bearer-token-env")
+        _local_server(config).run()
+        return
 
-        if config is not None:
-            config_path = config.absolute()
-            _load_credentials(config_path)
-            server = create_mcp_server(
-                client_factory=lambda: MatrixAPIClient(MatrixMCPConfig.load(config_path))
-            )
-        else:
-            server = create_mcp_server()
-        server.run()
+    if bearer_token_env is not None:
+        hosted_options = (public_base_url, homeserver, api_base_url, state_directory)
+        if any(hosted_options) or allowed_client_redirect_uri or static_client:
+            msg = "--bearer-token-env cannot be combined with hosted OAuth options"
+            raise typer.BadParameter(msg, param_hint="--bearer-token-env")
+        _serve_bearer_http(bearer_token_env, config, host, port)
         return
 
     if config is not None:
-        msg = "--config applies only to stdio"
+        msg = "--config applies only to stdio or --bearer-token-env"
         raise typer.BadParameter(msg, param_hint="--config")
 
     from pydantic import ValidationError
@@ -525,6 +536,40 @@ def _setup_e2ee(config: MatrixMCPConfig) -> None:
 def _echo_e2ee_status(status: E2EEStatus) -> None:
     typer.echo(f"End-to-end encryption ready for device {status.device_id}")
     typer.echo(f"Device fingerprint (ed25519): {status.fingerprint}")
+
+
+def _local_server(config: Path | None) -> FastMCP:
+    from matrix_mcp.config import MatrixMCPConfig
+    from matrix_mcp.matrix_client import MatrixAPIClient
+    from matrix_mcp.mcp_server import create_mcp_server
+
+    if config is None:
+        return create_mcp_server()
+    config_path = config.absolute()
+    _load_credentials(config_path)
+    return create_mcp_server(
+        client_factory=lambda: MatrixAPIClient(MatrixMCPConfig.load(config_path))
+    )
+
+
+def _serve_bearer_http(token_env: str, config: Path | None, host: str, port: int) -> None:
+    import os
+
+    from matrix_mcp.bearer_auth import MIN_TOKEN_LENGTH, BearerTokenVerifier
+
+    token = os.environ.get(token_env, "")
+    if len(token) < MIN_TOKEN_LENGTH:
+        msg = f"Environment variable {token_env} must hold at least {MIN_TOKEN_LENGTH} characters"
+        raise typer.BadParameter(msg, param_hint="--bearer-token-env")
+    server = _local_server(config)
+    server.auth = BearerTokenVerifier(token)
+    server.run(
+        transport="http",
+        host=host,
+        port=port,
+        path="/mcp",
+        uvicorn_config={"access_log": False},
+    )
 
 
 def _load_credentials(config: Path | None) -> MatrixMCPConfig:

@@ -24,6 +24,26 @@ sequenceDiagram
   S->>H: Check the session with whoami, then call Matrix as that user
 ```
 
+## Single-user bearer token
+
+If you only need your own agents on other machines to reach your account, and your homeserver has no SSO, serve the local stdio credentials over HTTP behind one pre-shared token instead of the OAuth flow below:
+
+```sh
+export MATRIX_MCP_BEARER_TOKEN="$(openssl rand -hex 32)"   # keep it in a secret manager
+matrix-mcp serve --transport http --bearer-token-env MATRIX_MCP_BEARER_TOKEN \
+  --host 127.0.0.1 --port 8000
+```
+
+Clients send `Authorization: Bearer <token>` to `http://<host>:8000/mcp`.
+The token must have at least 32 characters, is compared in constant time, and is read from the environment so it never appears in the process list.
+This mode uses the credentials from `matrix-mcp auth` (and `--config`), so end-to-end encryption, numeric refs and local file paths work as in stdio; file paths refer to the server's filesystem.
+
+!!! danger "Anyone with the token is you"
+
+    The token grants every tool as the logged-in account.
+    Bind to loopback or a private network (for example a VPN or tailnet address), put TLS in front of anything else, and rotate the token if it leaks.
+    It cannot be combined with the hosted OAuth options.
+
 ## Setup
 
 The homeserver must support `m.login.sso` and `m.login.token`.
