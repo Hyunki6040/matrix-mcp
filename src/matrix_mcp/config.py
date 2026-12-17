@@ -97,8 +97,21 @@ class MatrixMCPConfig(AuthConfig):
 
     def save(self, path: Path | None = None) -> None:
         resolved_path = path or default_config_path()
-        resolved_path.parent.mkdir(parents=True, exist_ok=True)
-        resolved_path.write_text(self.model_dump_json(indent=2) + "\n", encoding="utf-8")
+        payload = self.model_dump_json(indent=2) + "\n"
+        resolved_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        flags = os.O_WRONLY | os.O_CREAT | getattr(os, "O_BINARY", 0)
+        fd = os.open(resolved_path, flags, 0o600)
+        try:
+            # Tighten the opened descriptor to owner-only on POSIX before truncating or writing.
+            if sys.platform != "win32":
+                os.fchmod(fd, 0o600)
+            handle = os.fdopen(fd, "w", encoding="utf-8")
+        except BaseException:
+            os.close(fd)
+            raise
+        with handle:
+            handle.truncate(0)
+            handle.write(payload)
 
     @property
     def normalized_homeserver(self) -> str:
