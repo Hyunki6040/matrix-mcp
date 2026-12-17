@@ -36,7 +36,7 @@ matrix-mcp serve --transport http --bearer-token-env MATRIX_MCP_BEARER_TOKEN \
 
 Clients send `Authorization: Bearer <token>` to `http://<host>:8000/mcp`.
 The token must have at least 32 characters, is compared in constant time, and is read from the environment so it never appears in the process list.
-This mode uses the credentials from `matrix-mcp auth` (and `--config`), so end-to-end encryption, numeric refs and local file paths work as in stdio; file paths refer to the server's filesystem.
+This mode uses the credentials from `matrix-mcp auth` (and `--config`), so end-to-end encryption and numeric refs work as in stdio. `matrix_send_message` takes text only here: its `file_path` parameter is removed so a network client cannot read files on the server. Use `matrix_upload_media` (unencrypted) to share files.
 
 !!! danger "Anyone with the token is you"
 

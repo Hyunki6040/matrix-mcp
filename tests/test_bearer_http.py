@@ -47,6 +47,24 @@ def test_serve_bearer_http_runs_local_credentials_behind_token(
     assert kwargs["path"] == "/mcp"
 
 
+def test_serve_bearer_http_cannot_send_server_local_files(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    servers: list[FastMCP] = []
+    monkeypatch.setattr(FastMCP, "run", lambda server, **_kwargs: servers.append(server))
+    monkeypatch.setenv("MCP_TOKEN", TOKEN)
+
+    result = CliRunner().invoke(
+        app, ["serve", "--transport", "http", "--bearer-token-env", "MCP_TOKEN"]
+    )
+
+    assert result.exit_code == 0, result.output
+    send = asyncio.run(servers[0].get_tool("matrix_send_message"))
+    assert send is not None
+    assert "file_path" not in send.parameters["properties"]
+    assert "body" in send.parameters["required"]
+
+
 def test_serve_bearer_http_rejects_short_or_missing_token(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

@@ -538,17 +538,18 @@ def _echo_e2ee_status(status: E2EEStatus) -> None:
     typer.echo(f"Device fingerprint (ed25519): {status.fingerprint}")
 
 
-def _local_server(config: Path | None) -> FastMCP:
+def _local_server(config: Path | None, *, local_files: bool = True) -> FastMCP:
     from matrix_mcp.config import MatrixMCPConfig
     from matrix_mcp.matrix_client import MatrixAPIClient
     from matrix_mcp.mcp_server import create_mcp_server
 
     if config is None:
-        return create_mcp_server()
+        return create_mcp_server(local_files=local_files)
     config_path = config.absolute()
     _load_credentials(config_path)
     return create_mcp_server(
-        client_factory=lambda: MatrixAPIClient(MatrixMCPConfig.load(config_path))
+        client_factory=lambda: MatrixAPIClient(MatrixMCPConfig.load(config_path)),
+        local_files=local_files,
     )
 
 
@@ -561,7 +562,8 @@ def _serve_bearer_http(token_env: str, config: Path | None, host: str, port: int
     if len(token) < MIN_TOKEN_LENGTH:
         msg = f"Environment variable {token_env} must hold at least {MIN_TOKEN_LENGTH} characters"
         raise typer.BadParameter(msg, param_hint="--bearer-token-env")
-    server = _local_server(config)
+    # Network clients must not reach files on this machine through file_path.
+    server = _local_server(config, local_files=False)
     server.auth = BearerTokenVerifier(token)
     server.run(
         transport="http",

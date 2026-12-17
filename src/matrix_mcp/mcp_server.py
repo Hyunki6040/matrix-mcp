@@ -231,7 +231,38 @@ class MatrixMCPTools:
         return {"event_id": event_id}
 
 
-def create_mcp_server(client_factory: Callable[[], MatrixMCPClient] = MatrixAPIClient) -> FastMCP:
+class RemoteMatrixMCPTools(MatrixMCPTools):
+    """Local credentials served to network clients: no access to the server's files."""
+
+    # Narrower than the parent on purpose: file_path must not exist on network servers.
+    async def matrix_send_message(  # type: ignore[override]  # ty: ignore[invalid-method-override]
+        self,
+        room_id: str | int,
+        body: str,
+        thread_id: str | int | None = None,
+        mentions: list[str] | None = None,
+    ) -> dict[str, str]:
+        """Send text, with optional thread and explicit text mentions.
+
+        Markdown text is rendered to Matrix HTML. Text sent to end-to-end encrypted
+        rooms is encrypted.
+        """
+        return await super().matrix_send_message(
+            room_id, body, thread_id=thread_id, mentions=mentions
+        )
+
+
+def create_mcp_server(
+    client_factory: Callable[[], MatrixMCPClient] = MatrixAPIClient,
+    *,
+    local_files: bool = True,
+) -> FastMCP:
+    """Build the credentialed server; local_files=False drops tools that read server paths."""
+    file_hint = (
+        "To share a file in an encrypted room, use matrix_send_message with file_path; "
+        if local_files
+        else ""
+    )
     mcp = FastMCP(
         "matrix-mcp",
         instructions=(
@@ -242,14 +273,14 @@ def create_mcp_server(client_factory: Callable[[], MatrixMCPClient] = MatrixAPIC
             "members, or change room/profile details only when the user explicitly requests "
             "that action. "
             "End-to-end encrypted rooms work like any other room, except that homeserver "
-            "message search cannot see them. To share a file in an "
-            "encrypted room, use matrix_send_message with file_path; matrix_upload_media "
+            f"message search cannot see them. {file_hint}matrix_upload_media "
             "stores files unencrypted. A decryption_error of 'missing room key' means this "
             "device never received the message's key, usually because the message predates "
             "it; the user can import older keys with `matrix-mcp e2ee import-keys`."
         ),
     )
-    tools = MatrixMCPTools(client_factory=client_factory)
+    tools_class = MatrixMCPTools if local_files else RemoteMatrixMCPTools
+    tools = tools_class(client_factory=client_factory)
     register_core_tools(mcp, tools)
     register_room_profile_tools(mcp, tools)
     register_conversation_tools(mcp, ConversationTools(tools._client))  # noqa: SLF001
