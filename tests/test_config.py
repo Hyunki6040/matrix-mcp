@@ -1,13 +1,15 @@
 from __future__ import annotations
 
+import stat
+import sys
 from typing import TYPE_CHECKING
+
+import pytest
 
 from matrix_mcp.config import AuthConfig, MatrixMCPConfig
 
 if TYPE_CHECKING:
     from pathlib import Path
-
-    import pytest
 
 
 def test_config_round_trips_token_auth(tmp_path: Path) -> None:
@@ -24,6 +26,27 @@ def test_config_round_trips_token_auth(tmp_path: Path) -> None:
     config.save(path)
 
     assert MatrixMCPConfig.load(path) == config
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX file modes")
+def test_save_restricts_config_file_to_owner(tmp_path: Path) -> None:
+    path = tmp_path / "matrix-mcp" / "config.json"
+    path.parent.mkdir()
+    path.write_text("{}", encoding="utf-8")
+    path.chmod(0o644)
+    config = MatrixMCPConfig(
+        homeserver="https://matrix.example.com",
+        user_id="@alice:example.com",
+        access_token="test-token",
+    )
+
+    config.save(path)
+
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    fresh = tmp_path / "new-dir" / "config.json"
+    config.save(fresh)
+    assert stat.S_IMODE(fresh.stat().st_mode) == 0o600
+    assert stat.S_IMODE(fresh.parent.stat().st_mode) == 0o700
 
 
 def test_default_config_loads_existing_home_dot_config_fallback(

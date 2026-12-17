@@ -97,8 +97,13 @@ class MatrixMCPConfig(AuthConfig):
 
     def save(self, path: Path | None = None) -> None:
         resolved_path = path or default_config_path()
-        resolved_path.parent.mkdir(parents=True, exist_ok=True)
-        resolved_path.write_text(self.model_dump_json(indent=2) + "\n", encoding="utf-8")
+        resolved_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        # The file holds an access token: create it owner-only and tighten an existing
+        # file before writing, so the secret is never readable by other local users.
+        fd = os.open(resolved_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        resolved_path.chmod(0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(self.model_dump_json(indent=2) + "\n")
 
     @property
     def normalized_homeserver(self) -> str:
