@@ -276,7 +276,7 @@ async def test_scheduled_messages_and_images_against_a_real_homeserver(
         )
         room = direct["room_id"]
 
-        soon = (datetime.now(ZoneInfo("Asia/Seoul")) + timedelta(seconds=4)).replace(tzinfo=None)
+        soon = (datetime.now(ZoneInfo("Asia/Seoul")) + timedelta(seconds=15)).replace(tzinfo=None)
         later = datetime.now(ZoneInfo("America/New_York")).replace(tzinfo=None) + timedelta(hours=3)
         due = await call(
             client,
@@ -310,9 +310,11 @@ async def test_scheduled_messages_and_images_against_a_real_homeserver(
         recent = await call(client, "matrix_read_room_recent", {"room_id": room})
         assert "On **time**" not in [event["body"] for event in recent["result"]]
 
-        await asyncio.sleep(6)
-        recent = await call(client, "matrix_read_room_recent", {"room_id": room})
-        [arrived] = [event for event in recent["result"] if event["body"]]
+        async with asyncio.timeout(30):
+            while not (arrivals := [event for event in recent["result"] if event["body"]]):
+                await asyncio.sleep(1)
+                recent = await call(client, "matrix_read_room_recent", {"room_id": room})
+        [arrived] = arrivals
         assert arrived["body"] == "On **time**"
         assert arrived["encrypted"] is encrypted
         late = arrived["timestamp_ms"] / 1000 - datetime.fromisoformat(due["send_at"]).timestamp()

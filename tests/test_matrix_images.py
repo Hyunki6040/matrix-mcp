@@ -306,3 +306,27 @@ async def test_history_and_context_show_the_nearest_image_first(
     assert opened(result.content[2]).size == (40, 20)
     assert result.structured_content is not None
     assert "events" in result.structured_content or "event" in result.structured_content
+
+
+class SurroundedConversationClient(FakeConversationClient):
+    def __init__(self) -> None:
+        super().__init__()
+        self.names = ["asked", "before-1", "before-2", "after-1", "after-2"]
+        self.media = FakeMedia({name: picture() for name in self.names})
+
+    async def context(self, _room_id: str, event_id: str, **_: object) -> EventContext:
+        assert event_id == "$asked"
+        # Matrix returns both sides starting next to the requested event.
+        asked, *around = map(timeline_event, self.names)
+        return EventContext(event=asked, events_before=around[:2], events_after=around[2:])
+
+
+async def test_context_alternates_between_earlier_and_later_images() -> None:
+    server = create_mcp_server(lambda: cast("MatrixMCPClient", SurroundedConversationClient()))
+    async with Client(server) as client:
+        result = await client.call_tool(
+            "matrix_get_event_context", {"room_id": ROOM, "event_id": "$asked", "max_images": 4}
+        )
+
+    shown = [text for text in texts(result.content)[1:] if text.startswith("Image in")]
+    assert shown == [f"Image in ${name}:" for name in ("asked", "before-1", "after-1", "before-2")]

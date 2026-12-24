@@ -119,6 +119,39 @@ async def test_schedule_sends_a_relative_delay_to_the_dedicated_endpoint(
     assert content["m.relates_to"]["event_id"] == "$root"
 
 
+async def test_schedule_measures_the_delay_again_after_a_rate_limit(
+    matrix: tuple[MatrixSchedule, MatrixEndpoint],
+) -> None:
+    schedule, endpoint = matrix
+    endpoint.respond("GET", CAPABILITIES, limits(max_delay_ms=DAY_MS, max_scheduled=100))
+    limited = {"errcode": "M_LIMIT_EXCEEDED", "retry_after_ms": 300}
+    endpoint.respond("PUT", SCHEDULE_PATH, limited, status=429)
+    endpoint.respond("PUT", SCHEDULE_PATH, {"delay_id": "delay-1"})
+    send_at = (datetime.now(UTC) + timedelta(hours=1)).isoformat()
+
+    await schedule.message(ROOM, "hi", send_at=send_at, transaction_id="tx-1")
+
+    first, second = (request["body"] for request in endpoint.requests[-2:])
+    assert first["delay_ms"] - second["delay_ms"] >= 300
+    assert first["content"] == second["content"]
+
+
+async def test_schedule_gives_up_when_a_rate_limit_outlasts_the_send_time(
+    matrix: tuple[MatrixSchedule, MatrixEndpoint],
+) -> None:
+    schedule, endpoint = matrix
+    endpoint.respond("GET", CAPABILITIES, limits(max_delay_ms=DAY_MS, max_scheduled=100))
+    limited = {"errcode": "M_LIMIT_EXCEEDED", "retry_after_ms": 1500}
+    endpoint.respond("PUT", SCHEDULE_PATH, limited, status=429)
+    endpoint.respond("PUT", SCHEDULE_PATH, {"delay_id": "delay-1"})
+    send_at = (datetime.now(UTC) + timedelta(seconds=1)).isoformat()
+
+    with pytest.raises(ValueError, match="in the past"):
+        await schedule.message(ROOM, "hi", send_at=send_at, transaction_id="tx-1")
+
+    assert [request["method"] for request in endpoint.requests].count("PUT") == 1
+
+
 async def test_schedule_reports_local_and_utc_times(
     matrix: tuple[MatrixSchedule, MatrixEndpoint],
 ) -> None:

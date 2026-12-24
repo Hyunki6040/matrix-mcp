@@ -136,7 +136,7 @@ matrix_read_thread(room_id=1, thread_id=42, max_images=0)
 `matrix_read_room_recent`, `matrix_read_thread`, `matrix_read_history`, and `matrix_get_event_context` return images next to the messages, so a model that can see images looks at the screenshot instead of only reading its file name.
 Each image follows a line naming the event it belongs to.
 `max_images` picks how many, newest first: 3 by default, at most 10, and `0` for text only.
-Event context starts with the requested event's own image.
+Event context instead starts with the requested event's own image, then takes the nearest ones before and after it.
 
 PNG, JPEG, GIF (first frame), and WebP images up to 20 MiB and 16 megapixels (50 for JPEG) are scaled down to at most 1568 pixels per side and sent as JPEG.
 Images in encrypted rooms are decrypted first, in local mode.
