@@ -36,7 +36,17 @@ matrix-mcp serve --transport http --bearer-token-env MATRIX_MCP_BEARER_TOKEN \
 
 Clients send `Authorization: Bearer <token>` to `http://<host>:8000/mcp`.
 The token must have at least 32 characters, is compared in constant time, and is read from the environment so it never appears in the process list.
-This mode uses the credentials from `matrix-mcp auth` (and `--config`), so end-to-end encryption and numeric refs work as in stdio. `matrix_send_message` takes text only here: its `file_path` parameter is removed so a network client cannot read files on the server. Use `matrix_upload_media` (unencrypted) to share files.
+This mode uses the credentials from `matrix-mcp auth` (and `--config`), so end-to-end encryption and numeric refs work as in stdio. `matrix_send_message` takes text only here: its `file_path` parameter is removed so a network client cannot read files on the server. 
+
+To send a file, an agent calls `matrix_send_file`, which exists only in this mode and returns a one-time upload link with the `curl` command to run where the file is:
+
+```sh
+curl -sS --fail-with-body -T FILE 'https://<host>/upload/<secret>'
+```
+
+The file is posted to the room as soon as the upload finishes, encrypted in encrypted rooms, and the response has its `event_id`.
+A link works once, for 10 minutes, for one room and file name, up to 50 MiB, and does not contain the bearer token.
+A reverse proxy in front must forward `/upload/` as well as `/mcp`, pass the `Host` header, set `X-Forwarded-Proto`, and allow request bodies of that size.
 
 !!! danger "Anyone with the token is you"
 
@@ -244,9 +254,9 @@ Revoke the Matrix device/session or the MCP connection.
 Hosted mode exposes the [conversation, room, membership, directory, and profile tools](usage.md), with text-only `matrix_send_message`.
 Use raw Matrix room and event IDs.
 Numeric references and local-file upload remain stdio features.
-Both transports also expose [history, search, thread lists, reactions, read receipts, message actions, pins, membership, direct chats, spaces, moderation, media, and catch-up tools](usage.md#history-and-message-context) using raw Matrix IDs.
+Both transports also expose [history, search, thread lists, reactions, read receipts, message actions, scheduled messages, pins, membership, direct chats, spaces, moderation, media, and catch-up tools](usage.md#history-and-message-context) using raw Matrix IDs.
 Hosted direct chats are unencrypted: `matrix_create_dm` refuses `encrypted=true` here and never reuses an existing encrypted direct chat, which hosted mode could not send to.
-Hosted file transfers use base64 payloads with a 5 MiB decoded limit, not server filesystem paths.
+Hosted file transfers use base64 payloads with a 5 MiB decoded limit, not server filesystem paths; images shown in read results may be up to 20 MiB.
 Downloads use authenticated homeserver media routes and refuse redirects.
 Each hosted tool opens its own Matrix client with the request's verified credential and closes it after the call.
 Invitations and room updates require the connected account's normal Matrix permissions.
