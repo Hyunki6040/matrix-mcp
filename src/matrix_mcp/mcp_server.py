@@ -80,6 +80,7 @@ class MatrixMCPClient(ConversationClient, Protocol):
         thread_id: str | int | None = None,
         filename: str | None = None,
         content_type: str | None = None,
+        caption: str | None = None,
     ) -> str: ...
 
 
@@ -202,8 +203,9 @@ class MatrixMCPTools:
     ) -> dict[str, str]:
         """Send text or a local file, with optional thread and explicit text mentions.
 
-        Markdown text is rendered to Matrix HTML. Text and files sent to end-to-end
-        encrypted rooms are encrypted, including the file.
+        With file_path, body is the file's caption. Images, video, and audio show inline in
+        chat apps. Markdown text is rendered to Matrix HTML. Text and files sent to
+        end-to-end encrypted rooms are encrypted, including the file.
         """
         if file_path:
             if mentions is not None:
@@ -216,6 +218,7 @@ class MatrixMCPTools:
                     thread_id=thread_id,
                     filename=filename,
                     content_type=content_type,
+                    caption=body,
                 )
             return {"event_id": event_id}
         if body is None:

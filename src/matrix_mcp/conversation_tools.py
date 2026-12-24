@@ -234,6 +234,9 @@ class ConversationTools:
         offset. Use the timezone of the person whose clock the user means, and ask when that is
         unclear. The homeserver sends it even when this server is not running. Confirm the
         returned send_at to the user. Markdown text is rendered to Matrix HTML.
+
+        Encryption is decided now: if the room turns on encryption before send_at, the message
+        still arrives as plaintext. Cancel and reschedule it then.
         """
         async with self.client() as client:
             return await client.schedule.message(
@@ -542,10 +545,11 @@ class ConversationTools:
         filename: Filename,
         content_type: ContentType = "application/octet-stream",
         size: Annotated[int | None, Field(ge=0, le=MAX_SAFE_JSON_INTEGER)] = None,
+        caption: str | None = None,
         thread_id: EventID | None = None,
         transaction_id: TransactionID | None = None,
     ) -> EventActionResult:
-        """Send uploaded media only when explicitly requested, optionally in a thread.
+        """Send uploaded media only when explicitly requested, with an optional Markdown caption.
 
         Refuses end-to-end encrypted rooms; use matrix_send_message with file_path there.
         """
@@ -556,6 +560,7 @@ class ConversationTools:
                 filename,
                 content_type=content_type,
                 size=size,
+                caption=caption,
                 thread_id=thread_id,
                 transaction_id=transaction_id,
             )

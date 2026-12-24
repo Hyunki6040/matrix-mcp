@@ -13,6 +13,7 @@ from nio.crypto.attachments import decrypt_attachment
 from nio.exceptions import EncryptionError
 from pydantic import BaseModel, ConfigDict, Field
 
+from matrix_mcp.matrix_formatting import build_text_message_content
 from matrix_mcp.matrix_http import (
     RATE_LIMIT_RETRIES,
     MatrixHTTPError,
@@ -168,6 +169,7 @@ class MatrixMedia:
         *,
         content_type: str = "application/octet-stream",
         size: int | None = None,
+        caption: str | None = None,
         thread_id: str | None = None,
         transaction_id: str | None = None,
     ) -> str:
@@ -187,24 +189,14 @@ class MatrixMedia:
         transaction = quote_transaction_id(
             uuid4().hex if transaction_id is None else transaction_id
         )
-        media_type = content_type.split("/", 1)[0].lower()
-        msgtype = f"m.{media_type}" if media_type in {"image", "audio", "video"} else "m.file"
-        info: dict[str, object] = {"mimetype": content_type}
-        if size is not None:
-            info["size"] = size
-        content: dict[str, object] = {
-            "msgtype": msgtype,
-            "body": filename,
-            "filename": filename,
-            "url": media_url,
-            "info": info,
-        }
-        if thread_id is not None:
-            content["m.relates_to"] = {
-                "rel_type": "m.thread",
-                "event_id": thread_id,
-                "is_falling_back": False,
-            }
+        content = media_message_content(
+            media_url,
+            filename,
+            content_type=content_type,
+            size=size,
+            caption=caption,
+            thread_id=thread_id,
+        )
         if await self.http.room_is_encrypted(room_id):
             msg = (
                 "Media sends to end-to-end encrypted rooms are not supported because uploaded "
@@ -223,6 +215,40 @@ class MatrixMedia:
             raise RuntimeError(msg)  # noqa: TRY004 - Invalid upstream response.
         quote_matrix_id(event_id, sigil="$", label="event ID")
         return event_id
+
+
+def media_message_content(  # noqa: PLR0913 - Matrix attachment metadata.
+    media_url: str,
+    filename: str,
+    *,
+    content_type: str,
+    size: int | None = None,
+    caption: str | None = None,
+    thread_id: str | None = None,
+    encryption: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Build an attachment message; a caption is its body, next to the file name."""
+    media_type = content_type.split("/", 1)[0].lower()
+    msgtype = f"m.{media_type}" if media_type in {"image", "audio", "video"} else "m.file"
+    relates_to = (
+        {"rel_type": "m.thread", "event_id": thread_id, "is_falling_back": False}
+        if thread_id
+        else None
+    )
+    content: dict[str, Any]
+    if caption:
+        content = build_text_message_content(caption, msgtype=msgtype, relates_to=relates_to)
+    else:
+        content = {"msgtype": msgtype, "body": filename}
+        if relates_to is not None:
+            content["m.relates_to"] = relates_to
+    content["filename"] = filename
+    content["info"] = {"mimetype": content_type} | ({} if size is None else {"size": size})
+    if encryption is None:
+        content["url"] = media_url
+    else:
+        content["file"] = {"url": media_url, **encryption}
+    return content
 
 
 def _decrypt(ciphertext: bytes, encryption: dict[str, Any]) -> bytes:
