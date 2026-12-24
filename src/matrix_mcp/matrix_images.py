@@ -100,7 +100,8 @@ def _refuse_unsafe(image: Image.Image, data: bytes) -> None:
     if image.width * image.height > _MAX_SOURCE_PIXELS:
         msg = f"it has too many pixels ({image.width}x{image.height})"
         raise _RefusedImageError(msg)
-    if image.format == "JPEG" and data.count(b"\xff\xda") > _MAX_JPEG_SCANS:
+    # Pillow opens a JPEG that holds several pictures, as some phones save, as MPO.
+    if image.format in {"JPEG", "MPO"} and data.count(b"\xff\xda") > _MAX_JPEG_SCANS:
         msg = "it has too many JPEG scans"
         raise _RefusedImageError(msg)
 
