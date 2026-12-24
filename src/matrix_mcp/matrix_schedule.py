@@ -97,7 +97,10 @@ class MatrixSchedule:
         except MatrixHTTPError as exc:
             if exc.status_code != HTTPStatus.TOO_MANY_REQUESTS:
                 raise
-            msg = "The homeserver refused another scheduled message: too many are scheduled already"
+            msg = (
+                "The homeserver refused another scheduled message: too many are waiting, "
+                f"or requests are too fast ({exc})"
+            )
             raise RuntimeError(msg) from exc
         return ScheduledMessage(
             delay_id=_required(payload, "delay_id", str),
@@ -194,7 +197,8 @@ def resolve_send_at(send_at: str, timezone: str | None) -> datetime:
 
 def _zone(name: str) -> ZoneInfo:
     # Checking the list first also keeps odd names away from file system lookups.
-    if name not in available_timezones():
+    # Names without a slash, such as EST, are mostly fixed offsets that ignore daylight saving.
+    if name not in available_timezones() or ("/" not in name and name != "UTC"):
         msg = (
             f"Unknown timezone {name!r}: use an IANA name such as Asia/Seoul or "
             "America/New_York, not an abbreviation"

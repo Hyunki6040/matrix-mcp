@@ -50,7 +50,7 @@ dependencies = [
   "pydantic-settings>=2.9",
   "rich>=14.0",
   "typer>=0.19",
-  "tzdata>=2025.2; sys_platform == 'win32'",
+  "tzdata>=2025.2",
 ]
 
 [project.urls]
