@@ -9,6 +9,8 @@ from matrix_mcp.matrix_client import MatrixEvent, MatrixRoom
 from matrix_mcp.mcp_server import MatrixMCPTools, create_mcp_server
 
 if TYPE_CHECKING:
+    from mcp.types import ContentBlock
+
     from matrix_mcp.mcp_server import MatrixMCPClient
 
 
@@ -59,6 +61,9 @@ class FakeMatrixClient:
                 thread_id="$root",
             ),
         ]
+
+    async def read_images(self, *_args: object) -> list[ContentBlock]:
+        return []
 
     async def send_message(
         self,

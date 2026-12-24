@@ -46,6 +46,7 @@ from matrix_mcp.matrix_events import (
 )
 from matrix_mcp.matrix_formatting import build_text_message_content
 from matrix_mcp.matrix_http import MatrixHTTP
+from matrix_mcp.matrix_images import load_images
 from matrix_mcp.matrix_media import MatrixMedia, media_message_content
 from matrix_mcp.matrix_moderation import MatrixModeration
 from matrix_mcp.matrix_rooms import MatrixRooms
@@ -53,7 +54,9 @@ from matrix_mcp.matrix_schedule import MatrixSchedule
 from matrix_mcp.tls import default_ssl_context
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable
+    from collections.abc import Awaitable, Sequence
+
+    from mcp.types import ContentBlock
 
 # Thread and recent reads keep undecryptable messages so agents know they exist.
 _THREAD_MESSAGE_TYPES = frozenset({"m.room.message", "m.room.encrypted"})
@@ -737,6 +740,16 @@ class MatrixAPIClient:
         resolved_thread_id = self._resolve_event(thread_id)
         events = await self._driver.read_thread(resolved_room_id, resolved_thread_id, limit=limit)
         return [self._with_event_refs(event, thread_root_id=resolved_thread_id) for event in events]
+
+    async def read_images(
+        self, room_id: str | int, events: Sequence[MatrixEvent], limit: int
+    ) -> list[ContentBlock]:
+        """Load the first `limit` images among events already read from a room."""
+        if limit == 0 or not any(event.media for event in events):
+            return []
+        return await load_images(
+            self.events, self.media, self._resolve_room(room_id), events, limit
+        )
 
     async def send_message(
         self,

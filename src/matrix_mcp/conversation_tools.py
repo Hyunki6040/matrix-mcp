@@ -15,6 +15,7 @@ from matrix_mcp.matrix_events import (  # noqa: TC001
     SearchPage,
     ThreadPage,
 )
+from matrix_mcp.matrix_images import load_images, with_images
 from matrix_mcp.matrix_media import (
     MAX_SAFE_JSON_INTEGER,
     MXC_URI_PATTERN,
@@ -78,6 +79,9 @@ Cursor = Annotated[str, Field(min_length=1)]
 PowerLevel = Annotated[int, Field(ge=-(2**53) + 1, le=2**53 - 1)]
 
 
+MaxImages = Annotated[
+    int, Field(ge=0, le=10, description="How many images to include for viewing; 0 for none.")
+]
 TimeZoneName = Annotated[
     str,
     Field(min_length=1, description="IANA timezone name, such as Asia/Seoul or America/New_York."),
@@ -116,30 +120,43 @@ class ConversationTools:
         room_id: RoomID,
         limit: Annotated[int, Field(ge=1, le=100)] = 20,
         before: str | None = None,
+        max_images: MaxImages = 3,
     ) -> HistoryPage:
-        """Read newest-first history without marking it read.
+        """Read newest-first history without marking it read, with its newest images to view.
 
         Edits use valid server bundles, replacements returned in the page, and a bounded
         advertised recovery scan. Original content can remain when the homeserver omits both
         direct sources.
         """
         async with self.client() as client:
-            return await client.events.history(room_id, limit=limit, before=before)
+            page = await client.events.history(room_id, limit=limit, before=before)
+            images = await load_images(
+                client.events, client.media, room_id, page.events, max_images
+            )
+        return with_images(page, images)
 
     async def matrix_get_event_context(
         self,
         room_id: RoomID,
         event_id: EventID,
         limit: Annotated[int, Field(ge=1, le=50)] = 10,
+        max_images: MaxImages = 3,
     ) -> EventContext:
         """Read one event and bounded surrounding events without marking the room read.
+
+        Includes images to view, starting with the requested event's own.
 
         Edits use valid server bundles, replacements returned in the context, and a bounded
         advertised recovery scan. Original content can remain when the homeserver omits both
         direct sources.
         """
         async with self.client() as client:
-            return await client.events.context(room_id, event_id, limit=limit)
+            context = await client.events.context(room_id, event_id, limit=limit)
+            nearest_first = [context.event, *context.events_before, *context.events_after]
+            images = await load_images(
+                client.events, client.media, room_id, nearest_first, max_images
+            )
+        return with_images(context, images)
 
     async def matrix_reply(
         self,

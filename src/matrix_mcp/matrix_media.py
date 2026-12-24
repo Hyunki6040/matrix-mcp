@@ -108,7 +108,11 @@ class MatrixMedia:
         )
 
     async def download(
-        self, media_url: str, *, attachment: EventAttachment | None = None
+        self,
+        media_url: str,
+        *,
+        attachment: EventAttachment | None = None,
+        max_bytes: int = MAX_MEDIA_BYTES,
     ) -> DownloadedMedia:
         server, media_id = _mxc_parts(media_url)
         if attachment is not None and _mxc_parts(attachment.url) != (server, media_id):
@@ -129,7 +133,7 @@ class MatrixMedia:
                                 f"({response.status_code})"
                             )
                             raise MatrixHTTPError(msg, status_code=response.status_code)
-                        data = await _read_media(response)
+                        data = await _read_media(response, max_bytes)
                         if response.is_error:
                             payload = _download_error_payload(data)
                             errcode = _download_errcode(payload)
@@ -302,7 +306,8 @@ def _validate_mime(content_type: str) -> None:
         raise ValueError(msg)
 
 
-async def _read_media(response: httpx.Response) -> bytes:
+async def _read_media(response: httpx.Response, max_bytes: int) -> bytes:
+    too_large = f"Media exceeds the {max_bytes // 2**20} MiB size limit"
     if response.headers.get("content-encoding", "identity").lower() != "identity":
         msg = "Matrix media Content-Encoding must be identity to enforce the byte limit"
         raise ValueError(msg)
@@ -312,14 +317,12 @@ async def _read_media(response: httpx.Response) -> bytes:
             declared = int(length)
         except ValueError:
             declared = 0
-        if declared > MAX_MEDIA_BYTES:
-            msg = "Media exceeds the 5 MiB size limit"
-            raise ValueError(msg)
+        if declared > max_bytes:
+            raise ValueError(too_large)
     content = bytearray()
     async for chunk in response.aiter_raw(chunk_size=_CHUNK_BYTES):
-        if len(content) + len(chunk) > MAX_MEDIA_BYTES:
-            msg = "Media exceeds the 5 MiB size limit"
-            raise ValueError(msg)
+        if len(content) + len(chunk) > max_bytes:
+            raise ValueError(too_large)
         content.extend(chunk)
     return bytes(content)
 

@@ -9,6 +9,7 @@ from pydantic import Field
 from matrix_mcp.conversation_tools import (
     ConversationClient,
     ConversationTools,
+    MaxImages,
     register_conversation_tools,
 )
 from matrix_mcp.matrix_client import (
@@ -21,9 +22,12 @@ from matrix_mcp.matrix_client import (
     MatrixUserSearch,
     RoomSort,
 )
+from matrix_mcp.matrix_images import with_images
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator, Callable
+    from collections.abc import AsyncIterator, Callable, Sequence
+
+    from mcp.types import ContentBlock
 
     from matrix_mcp.hosted_server import HostedMatrixTools
 
@@ -62,6 +66,10 @@ class MatrixMCPClient(ConversationClient, Protocol):
     async def read_thread(
         self, room_id: str | int, thread_id: str | int, *, limit: int = 50
     ) -> list[MatrixEvent]: ...
+
+    async def read_images(
+        self, room_id: str | int, events: Sequence[MatrixEvent], limit: int
+    ) -> list[ContentBlock]: ...
 
     async def send_message(
         self,
@@ -175,21 +183,32 @@ class MatrixMCPTools:
             return await client.search_users(search_term, limit=limit)
 
     async def matrix_read_room_recent(
-        self, room_id: str | int, limit: int = 20
+        self, room_id: str | int, limit: int = 20, max_images: MaxImages = 3
     ) -> list[MatrixEvent]:
-        """Read recent messages and attachments by Matrix room ID or numeric room ref."""
+        """Read recent messages by Matrix room ID or numeric room ref, with images to view.
+
+        Includes the newest max_images images themselves; other attachments as metadata.
+        """
         async with self._client() as client:
-            return await client.read_room_recent(room_id, limit=limit)
+            events = await client.read_room_recent(room_id, limit=limit)
+            images = await client.read_images(room_id, events, max_images)
+        return with_images(events, images)
 
     async def matrix_read_thread(
         self,
         room_id: str | int,
         thread_id: str | int,
         limit: int = 50,
+        max_images: MaxImages = 3,
     ) -> list[MatrixEvent]:
-        """Read a Matrix thread root and its recent message replies by Matrix ID or numeric ref."""
+        """Read a Matrix thread root and its recent message replies by Matrix ID or numeric ref.
+
+        Includes the newest max_images images themselves; other attachments as metadata.
+        """
         async with self._client() as client:
-            return await client.read_thread(room_id, thread_id, limit=limit)
+            events = await client.read_thread(room_id, thread_id, limit=limit)
+            images = await client.read_images(room_id, events[::-1], max_images)
+        return with_images(events, images)
 
     async def matrix_send_message(
         self,
