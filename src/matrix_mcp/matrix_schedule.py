@@ -91,8 +91,8 @@ class MatrixSchedule:
             payload = await self.http.json(
                 "PUT",
                 f"{_PREFIX}/rooms/{room}/delayed_event/{event_type}/{transaction}",
-                # Measured last, so time spent encrypting does not make the message late.
-                body={"delay_ms": _delay_ms(due), "content": content},
+                # Measured per attempt, so encrypting or a rate limit does not make it late.
+                body=lambda: {"delay_ms": _delay_ms(due), "content": content},
             )
         except MatrixHTTPError as exc:
             if exc.status_code != HTTPStatus.TOO_MANY_REQUESTS:

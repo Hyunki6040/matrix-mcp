@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from itertools import zip_longest
 from typing import TYPE_CHECKING, Annotated, Literal, Protocol
 
 from fastmcp import FastMCP  # noqa: TC002 - FastMCP resolves tool annotations at runtime.
@@ -144,7 +145,7 @@ class ConversationTools:
     ) -> EventContext:
         """Read one event and bounded surrounding events without marking the room read.
 
-        Includes images to view, starting with the requested event's own.
+        Includes images to view, nearest to the requested event first.
 
         Edits use valid server bundles, replacements returned in the context, and a bounded
         advertised recovery scan. Original content can remain when the homeserver omits both
@@ -152,7 +153,8 @@ class ConversationTools:
         """
         async with self.client() as client:
             context = await client.events.context(room_id, event_id, limit=limit)
-            nearest_first = [context.event, *context.events_before, *context.events_after]
+            around = zip_longest(context.events_before, context.events_after)
+            nearest_first = [context.event, *(event for pair in around for event in pair if event)]
             images = await load_images(
                 client.events, client.media, room_id, nearest_first, max_images
             )
