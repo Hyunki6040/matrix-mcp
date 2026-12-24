@@ -36,7 +36,17 @@ matrix-mcp serve --transport http --bearer-token-env MATRIX_MCP_BEARER_TOKEN \
 
 Clients send `Authorization: Bearer <token>` to `http://<host>:8000/mcp`.
 The token must have at least 32 characters, is compared in constant time, and is read from the environment so it never appears in the process list.
-This mode uses the credentials from `matrix-mcp auth` (and `--config`), so end-to-end encryption and numeric refs work as in stdio. `matrix_send_message` takes text only here: its `file_path` parameter is removed so a network client cannot read files on the server. Use `matrix_upload_media` (unencrypted) to share files.
+This mode uses the credentials from `matrix-mcp auth` (and `--config`), so end-to-end encryption and numeric refs work as in stdio. `matrix_send_message` takes text only here: its `file_path` parameter is removed so a network client cannot read files on the server. 
+
+To send a file, an agent calls `matrix_send_file`, which exists only in this mode and returns a one-time upload link with the `curl` command to run where the file is:
+
+```sh
+curl -sS --fail-with-body -T FILE 'https://<host>/upload/<secret>'
+```
+
+The file is posted to the room as soon as the upload finishes, encrypted in encrypted rooms, and the response has its `event_id`.
+A link works once, for 10 minutes, for one room and file name, up to 50 MiB, and does not contain the bearer token.
+A reverse proxy in front must forward `/upload/` as well as `/mcp`, pass the `Host` header, set `X-Forwarded-Proto`, and allow request bodies of that size.
 
 !!! danger "Anyone with the token is you"
 

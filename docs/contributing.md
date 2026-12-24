@@ -74,7 +74,8 @@ src/matrix_mcp/
 ├── matrix_rooms.py        Invitations, direct chats, spaces, receipts, and unread catch-up
 ├── matrix_schedule.py     Scheduled messages
 ├── mcp_server.py          Local (stdio) tool registration
-└── tls.py                 TLS defaults
+├── tls.py                 TLS defaults
+└── upload_links.py        One-time file upload links for bearer-token mode
 ```
 
 ## Release

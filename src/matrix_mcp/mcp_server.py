@@ -23,6 +23,7 @@ from matrix_mcp.matrix_client import (
     RoomSort,
 )
 from matrix_mcp.matrix_images import with_images
+from matrix_mcp.upload_links import UploadLinks
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Callable, Sequence
@@ -283,7 +284,7 @@ def create_mcp_server(
     file_hint = (
         "To share a file in an encrypted room, use matrix_send_message with file_path; "
         if local_files
-        else ""
+        else "To send a file from the user's machine, use matrix_send_file; "
     )
     mcp = FastMCP(
         "matrix-mcp",
@@ -306,6 +307,8 @@ def create_mcp_server(
     register_core_tools(mcp, tools)
     register_room_profile_tools(mcp, tools)
     register_conversation_tools(mcp, ConversationTools(tools._client))  # noqa: SLF001
+    if not local_files:
+        UploadLinks(tools._client).register(mcp)  # noqa: SLF001
     return mcp
 
 
