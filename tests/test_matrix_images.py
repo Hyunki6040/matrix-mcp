@@ -143,6 +143,14 @@ async def test_large_screenshot_is_scaled_down_in_proportion() -> None:
     assert opened(image).size == (174, 1568)
 
 
+async def test_sixteen_bit_gray_keeps_its_brightness() -> None:
+    data = picture((2000, 1000), mode="I;16", color=32768)
+    [_, image] = await load(FakeMedia({"a": data}), [image_event("a")])
+
+    assert opened(image).size == (1568, 784)
+    assert opened(image).getpixel((5, 5)) == (128, 128, 128)
+
+
 async def test_transparent_areas_become_white() -> None:
     data = picture(mode="RGBA", color=(0, 0, 0, 0))
     [_, image] = await load(FakeMedia({"a": data}), [image_event("a")])
@@ -196,7 +204,7 @@ async def test_images_sent_as_plain_files_are_shown_and_other_files_are_not() ->
     [
         (b"<svg xmlns='http://www.w3.org/2000/svg'/>", "not a readable"),
         (picture((400, 400), color="blue")[:-60], "not a readable"),
-        (picture((8000, 8000), mode="1", color=0), "too many pixels"),
+        (picture((4100, 4100), mode="1", color=0), "too many pixels"),
         (picture(kind="JPEG") + b"\xff\xda" * 101, "too many JPEG scans"),
         (multi_picture_jpeg() + b"\xff\xda" * 101, "too many JPEG scans"),
         (png_with_broken_exif(), "not a readable"),

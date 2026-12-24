@@ -24,7 +24,10 @@ _FORMATS = ("PNG", "JPEG", "GIF", "WEBP")
 # Models scale larger images down to about this anyway, and screenshots stay readable.
 _MAX_EDGE = 1568
 _MAX_DOWNLOAD_BYTES = 20 * 1024 * 1024
-_MAX_SOURCE_PIXELS = 50_000_000
+# A tiny file can hold a huge image. JPEGs are decoded at reduced size; others need it all in
+# memory, up to about 300 MB each at this limit.
+_MAX_JPEG_PIXELS = 50_000_000
+_MAX_OTHER_PIXELS = 16_000_000
 # Progressive JPEGs normally have about ten scans; thousands make decoding take minutes.
 _MAX_JPEG_SCANS = 100
 _TIMEOUT_SECONDS = 15
@@ -97,11 +100,12 @@ class _RefusedImageError(ValueError):
 
 
 def _refuse_unsafe(image: Image.Image, data: bytes) -> None:
-    if image.width * image.height > _MAX_SOURCE_PIXELS:
+    # Pillow opens a JPEG that holds several pictures, as some phones save, as MPO.
+    is_jpeg = image.format in {"JPEG", "MPO"}
+    if image.width * image.height > (_MAX_JPEG_PIXELS if is_jpeg else _MAX_OTHER_PIXELS):
         msg = f"it has too many pixels ({image.width}x{image.height})"
         raise _RefusedImageError(msg)
-    # Pillow opens a JPEG that holds several pictures, as some phones save, as MPO.
-    if image.format in {"JPEG", "MPO"} and data.count(b"\xff\xda") > _MAX_JPEG_SCANS:
+    if is_jpeg and data.count(b"\xff\xda") > _MAX_JPEG_SCANS:
         msg = "it has too many JPEG scans"
         raise _RefusedImageError(msg)
 
@@ -109,8 +113,11 @@ def _refuse_unsafe(image: Image.Image, data: bytes) -> None:
 def _viewable_jpeg(data: bytes) -> bytes:
     """Re-encode an untrusted image at a size that every model API accepts."""
     try:
-        with Image.open(BytesIO(data), formats=_FORMATS) as image:
-            _refuse_unsafe(image, data)
+        with Image.open(BytesIO(data), formats=_FORMATS) as opened:
+            _refuse_unsafe(opened, data)
+            image: Image.Image = opened
+            if image.mode.startswith("I"):  # 16-bit gray, which convert() would clip to white.
+                image = image.convert("I").point(lambda value: value * (1 / 256)).convert("L")
             image.thumbnail((_MAX_EDGE, _MAX_EDGE))
             upright = ImageOps.exif_transpose(image).convert("RGBA")
     except _RefusedImageError:

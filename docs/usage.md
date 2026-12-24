@@ -138,7 +138,7 @@ Each image follows a line naming the event it belongs to.
 `max_images` picks how many, newest first: 3 by default, at most 10, and `0` for text only.
 Event context starts with the requested event's own image.
 
-PNG, JPEG, GIF (first frame), and WebP images up to 20 MiB are scaled down to at most 1568 pixels per side and sent as JPEG.
+PNG, JPEG, GIF (first frame), and WebP images up to 20 MiB and 16 megapixels (50 for JPEG) are scaled down to at most 1568 pixels per side and sent as JPEG.
 Images in encrypted rooms are decrypted first, in local mode.
 An image that cannot be shown leaves a line saying why; the messages are returned either way.
 Use `matrix_download_media` for the original file.

@@ -240,7 +240,7 @@ def media_message_content(  # noqa: PLR0913 - Matrix attachment metadata.
         else None
     )
     content: dict[str, Any]
-    if caption:
+    if caption and caption.strip():
         content = build_text_message_content(caption, msgtype=msgtype, relates_to=relates_to)
     else:
         content = {"msgtype": msgtype, "body": filename}

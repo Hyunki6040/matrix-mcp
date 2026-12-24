@@ -73,6 +73,7 @@ def test_send_at_resolves_to_one_instant(
         ("tomorrow 9am", "Asia/Seoul", "date and time"),
         ("2027-02-30T09:00", "Asia/Seoul", "date and time"),
         ("2027-01-15T09:00", "KST", "IANA"),
+        ("2027-07-15T09:00", "EST", "IANA"),
         ("2027-01-15T09:00", "../etc/passwd", "IANA"),
         ("2027-01-15T09:00", "America", "IANA"),
         ("2027-01-15T09:00Z", "Asia/Seoul", "offset"),
