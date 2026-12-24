@@ -40,6 +40,7 @@ READ_TOOLS = {
     "matrix_list_invitations",
     "matrix_get_unread",
     "matrix_download_media",
+    "matrix_list_scheduled_messages",
 }
 DESTRUCTIVE_TOOLS = {
     "matrix_edit_message",
@@ -48,8 +49,10 @@ DESTRUCTIVE_TOOLS = {
     "matrix_kick_user",
     "matrix_ban_user",
     "matrix_set_power_level",
+    "matrix_cancel_scheduled_message",
 }
 WRITE_TOOLS = {
+    "matrix_schedule_message",
     "matrix_reply",
     "matrix_react",
     "matrix_join_room",

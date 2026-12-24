@@ -49,6 +49,7 @@ from matrix_mcp.matrix_http import MatrixHTTP
 from matrix_mcp.matrix_media import MatrixMedia
 from matrix_mcp.matrix_moderation import MatrixModeration
 from matrix_mcp.matrix_rooms import MatrixRooms
+from matrix_mcp.matrix_schedule import MatrixSchedule
 from matrix_mcp.tls import default_ssl_context
 
 if TYPE_CHECKING:
@@ -211,6 +212,7 @@ class NioMatrixDriver:
         self.rooms = MatrixRooms(self.http, crypto=self.crypto)
         self.media = MatrixMedia(self.http)
         self.moderation = MatrixModeration(self.http)
+        self.schedule = MatrixSchedule(self.http, self.events)
         self._client = AsyncClient(
             config.normalized_homeserver,
             config.user_id,
@@ -645,6 +647,10 @@ class MatrixAPIClient:
     @property
     def moderation(self) -> MatrixModeration:
         return cast("MatrixModeration", self._grouped_driver_property("moderation"))
+
+    @property
+    def schedule(self) -> MatrixSchedule:
+        return cast("MatrixSchedule", self._grouped_driver_property("schedule"))
 
     async def whoami(self) -> dict[str, str | None]:
         return await self._driver.whoami()

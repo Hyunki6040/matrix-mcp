@@ -31,6 +31,11 @@ from matrix_mcp.matrix_rooms import (  # noqa: TC001
     SpaceHierarchy,
     UnreadPage,
 )
+from matrix_mcp.matrix_schedule import (  # noqa: TC001
+    MatrixSchedule,
+    ScheduledMessage,
+    ScheduledMessages,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -50,6 +55,9 @@ class ConversationClient(Protocol):
     @property
     def moderation(self) -> MatrixModeration: ...
 
+    @property
+    def schedule(self) -> MatrixSchedule: ...
+
 
 RoomID = Annotated[str, Field(pattern=r"^![^\s:/?#]+(?::[^\s/?#]+)?$")]
 RoomIDOrAlias = Annotated[
@@ -68,6 +76,12 @@ ContentType = Annotated[
 MediaBase64 = Annotated[str, Field(max_length=6_990_508)]
 Cursor = Annotated[str, Field(min_length=1)]
 PowerLevel = Annotated[int, Field(ge=-(2**53) + 1, le=2**53 - 1)]
+
+
+TimeZoneName = Annotated[
+    str,
+    Field(min_length=1, description="IANA timezone name, such as Asia/Seoul or America/New_York."),
+]
 
 
 class EventActionResult(BaseModel):
@@ -200,6 +214,58 @@ class ConversationTools:
                 transaction_id=transaction_id,
             )
         return EventActionResult(event_id=result)
+
+    async def matrix_schedule_message(  # noqa: PLR0913 - MCP exposes message fields directly.
+        self,
+        room_id: RoomID,
+        body: Annotated[str, Field(min_length=1)],
+        send_at: Annotated[
+            str,
+            Field(description="ISO 8601 date and time, such as 2027-01-15T09:00."),
+        ],
+        timezone: TimeZoneName | None = None,
+        thread_id: EventID | None = None,
+        mentions: list[UserID] | None = None,
+        transaction_id: TransactionID | None = None,
+    ) -> ScheduledMessage:
+        """Schedule text to be sent later, only when the user explicitly requests it.
+
+        send_at is the wall-clock time in timezone; without timezone it must end in a UTC
+        offset. Use the timezone of the person whose clock the user means, and ask when that is
+        unclear. The homeserver sends it even when this server is not running. Confirm the
+        returned send_at to the user. Markdown text is rendered to Matrix HTML.
+        """
+        async with self.client() as client:
+            return await client.schedule.message(
+                room_id,
+                body,
+                send_at=send_at,
+                timezone=timezone,
+                thread_id=thread_id,
+                mentions=mentions,
+                transaction_id=transaction_id,
+            )
+
+    async def matrix_list_scheduled_messages(
+        self, timezone: TimeZoneName | None = None
+    ) -> ScheduledMessages:
+        """List your messages still waiting to be sent, soonest first, with times in timezone.
+
+        Times are in UTC when timezone is omitted. Text of encrypted messages is not shown.
+        """
+        async with self.client() as client:
+            return await client.schedule.pending(timezone=timezone)
+
+    async def matrix_cancel_scheduled_message(
+        self, delay_id: Annotated[str, Field(min_length=1)]
+    ) -> StatusResult:
+        """Cancel a scheduled message only when explicitly requested.
+
+        To change its text or time, cancel it and schedule a new one.
+        """
+        async with self.client() as client:
+            await client.schedule.cancel(delay_id)
+        return StatusResult(status="canceled")
 
     async def matrix_search_messages(
         self,
@@ -510,6 +576,7 @@ def register_conversation_tools(server: FastMCP, tools: ConversationTools) -> No
         "matrix_list_invitations",
         "matrix_get_unread",
         "matrix_download_media",
+        "matrix_list_scheduled_messages",
     ):
         server.tool(getattr(tools, name), annotations={"readOnlyHint": True})
 
@@ -520,8 +587,10 @@ def register_conversation_tools(server: FastMCP, tools: ConversationTools) -> No
         "matrix_unban_user",
         "matrix_leave_room",
         "matrix_set_power_level",
+        "matrix_cancel_scheduled_message",
     }
     nondestructive = (
+        "matrix_schedule_message",
         "matrix_reply",
         "matrix_react",
         "matrix_join_room",
@@ -551,6 +620,7 @@ def register_conversation_tools(server: FastMCP, tools: ConversationTools) -> No
         "matrix_kick_user",
         "matrix_ban_user",
         "matrix_set_power_level",
+        "matrix_cancel_scheduled_message",
     ):
         server.tool(
             getattr(tools, name),
