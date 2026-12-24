@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import base64
+import struct
+import zlib
 from io import BytesIO
 from typing import TYPE_CHECKING, Any, cast
 
@@ -32,6 +34,19 @@ def picture(
     output = BytesIO()
     Image.new(mode, size, cast("Any", color)).save(output, kind)
     return output.getvalue()
+
+
+def png_with_broken_exif() -> bytes:
+    chunk = b"eXIf" + b"II*\x00"
+    header_end = 33
+    data = picture()
+    return (
+        data[:header_end]
+        + struct.pack(">I", 4)
+        + chunk
+        + struct.pack(">I", zlib.crc32(chunk))
+        + data[header_end:]
+    )
 
 
 class FakeEvents:
@@ -169,9 +184,11 @@ async def test_images_sent_as_plain_files_are_shown_and_other_files_are_not() ->
         (b"<svg xmlns='http://www.w3.org/2000/svg'/>", "not a readable"),
         (picture((400, 400), color="blue")[:-60], "not a readable"),
         (picture((8000, 8000), mode="1", color=0), "too many pixels"),
+        (picture(kind="JPEG") + b"\xff\xda" * 101, "too many JPEG scans"),
+        (png_with_broken_exif(), "not a readable"),
         (None, "HTTP 404"),
     ],
-    ids=["svg", "truncated", "bomb", "missing"],
+    ids=["svg", "truncated", "bomb", "scans", "exif", "missing"],
 )
 async def test_unusable_image_is_explained_and_the_others_still_load(
     data: bytes | None, reason: str

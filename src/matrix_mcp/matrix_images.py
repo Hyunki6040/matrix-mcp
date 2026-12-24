@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
 from typing import TYPE_CHECKING, cast
 
@@ -24,7 +25,11 @@ _FORMATS = ("PNG", "JPEG", "GIF", "WEBP")
 _MAX_EDGE = 1568
 _MAX_DOWNLOAD_BYTES = 20 * 1024 * 1024
 _MAX_SOURCE_PIXELS = 50_000_000
+# Progressive JPEGs normally have about ten scans; thousands make decoding take minutes.
+_MAX_JPEG_SCANS = 100
 _TIMEOUT_SECONDS = 15
+# A timeout cannot stop a running decode, so slow ones may only ever hold up other images.
+_DECODER = ThreadPoolExecutor(max_workers=2, thread_name_prefix="matrix-image")
 
 
 async def load_images(
@@ -79,22 +84,37 @@ async def _load(
     downloaded = await media.download(
         info.url, attachment=attachment, max_bytes=_MAX_DOWNLOAD_BYTES
     )
-    data = await asyncio.to_thread(_viewable_jpeg, base64.b64decode(downloaded.data_base64))
+    data = await asyncio.get_running_loop().run_in_executor(
+        _DECODER, _viewable_jpeg, base64.b64decode(downloaded.data_base64)
+    )
     return ImageContent(
         type="image", data=base64.b64encode(data).decode("ascii"), mimeType="image/jpeg"
     )
+
+
+class _RefusedImageError(ValueError):
+    """An image that was recognized but is unsafe to decode."""
+
+
+def _refuse_unsafe(image: Image.Image, data: bytes) -> None:
+    if image.width * image.height > _MAX_SOURCE_PIXELS:
+        msg = f"it has too many pixels ({image.width}x{image.height})"
+        raise _RefusedImageError(msg)
+    if image.format == "JPEG" and data.count(b"\xff\xda") > _MAX_JPEG_SCANS:
+        msg = "it has too many JPEG scans"
+        raise _RefusedImageError(msg)
 
 
 def _viewable_jpeg(data: bytes) -> bytes:
     """Re-encode an untrusted image at a size that every model API accepts."""
     try:
         with Image.open(BytesIO(data), formats=_FORMATS) as image:
-            if image.width * image.height > _MAX_SOURCE_PIXELS:
-                msg = f"it has too many pixels ({image.width}x{image.height})"
-                raise ValueError(msg)
+            _refuse_unsafe(image, data)
             image.thumbnail((_MAX_EDGE, _MAX_EDGE))
             upright = ImageOps.exif_transpose(image).convert("RGBA")
-    except (OSError, SyntaxError, Image.DecompressionBombError) as exc:
+    except _RefusedImageError:
+        raise
+    except Exception as exc:  # Pillow leaks struct.error, TypeError, and more on crafted files.
         msg = "it is not a readable PNG, JPEG, GIF, or WebP image"
         raise ValueError(msg) from exc
     # JPEG has no transparency; without this, transparent areas turn black.
